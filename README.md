@@ -1,214 +1,128 @@
-# Table Reservation System
+# Table Reservation System (Django Backend)
 
-A Django REST-style web application for managing restaurant table reservations. Customers can be registered, tables organized by category, reservations booked with validation, payments tracked, and all reservation changes logged for auditing.
+**Course:** InfoSys 22 — Assignment #1
+**Scope:** Backend only — `models.py`, `forms.py`, `views.py`, `urls.py`
+**Excluded from this activity:** HTML templates, CSS, JavaScript, frontend styling, and deployment.
 
-## Features
+## Overview
 
-- **Customer management** — Create, read, update, and delete customer records
-- **Table categories & tables** — Organize tables by category with capacity and availability tracking
-- **Reservations** — Book tables with date/time, guest count validation, and status tracking
-- **Reservation statuses** — Configurable statuses (e.g. Pending, Confirmed, Cancelled)
-- **Payments** — Record payment details linked to reservations
-- **Audit logs** — Automatic logging of reservation create, update, and cancel actions
-- **Django Admin** — Full admin interface for all models
-
-## Tech Stack
-
-| Component   | Technology        |
-|-------------|-------------------|
-| Framework   | Django 6.1        |
-| Database    | SQLite (default)  |
-| API format  | JSON responses    |
+This project implements the backend structure for a restaurant Table Reservation System, translating the provided ERD into a working Django application. It covers 7 core models, their relationships, form validation, full CRUD views, and named URL routing.
 
 ## Project Structure
 
 ```
-table_reservation_system/
-├── manage.py
-├── requirements.txt
-├── reservation_app/          # Main application
-│   ├── models.py             # Data models
-│   ├── views.py              # API views
-│   ├── forms.py              # Form validation
-│   ├── urls.py               # App URL routes
-│   ├── admin.py              # Admin configuration
-│   └── migrations/
-└── table_reservation_system/ # Project settings
-    ├── settings.py
-    ├── urls.py
-    └── wsgi.py
+table_reservation_system/    # Django project (settings, root urls)
+reservation_app/             # Main application
+├── models.py                # 7 data models
+├── forms.py                 # ModelForms with validation
+├── views.py                 # CRUD views + business logic
+├── urls.py                  # App-level URL routing
+├── admin.py                 # Django admin registration
+└── migrations/              # Database migration history
 ```
 
-## Data Models
+## Models
 
-| Model              | Description                                      |
-|--------------------|--------------------------------------------------|
-| `Customer`         | Guest information (name, email, phone)         |
-| `TableCategory`    | Table groupings (e.g. Indoor, Outdoor, VIP)      |
-| `Table`            | Individual tables with capacity and location   |
-| `ReservationStatus`| Status labels for reservations                   |
-| `Reservation`      | Booking linking customer, table, date, and time  |
-| `Payment`          | Payment record for a reservation                 |
-| `AuditLog`         | History of actions performed on reservations     |
+| Model | Purpose | Key Relationships |
+|---|---|---|
+| `Customer` | Stores customer info (name, email, phone) | — |
+| `TableCategory` | Groups tables by type (e.g. Indoor, Outdoor, VIP) | — |
+| `Table` | An individual reservable table (number, capacity, location) | Belongs to one `TableCategory` |
+| `ReservationStatus` | Lookup table for valid status values (Pending, Confirmed, Cancelled, Completed) | — |
+| `Reservation` | A booking record | Belongs to one `Customer`, one `Table`, one `ReservationStatus` |
+| `Payment` | Payment tied to a reservation | One-to-one with `Reservation` |
+| `AuditLog` | History trail of important reservation actions | Belongs to one `Reservation` |
 
-## Prerequisites
+**Relationship summary (per ERD):**
+- A Customer can have many Reservations
+- A TableCategory can contain many Tables
+- A Reservation is linked to exactly one Customer, one Table, and one ReservationStatus
+- A Reservation can have at most one Payment
+- A Reservation can have many AuditLog entries
 
-- Python 3.10 or higher
-- pip
+## Forms (`forms.py`)
 
-## Installation
+ModelForms are provided for all models **except `AuditLog`**, since audit records are created programmatically by the views rather than entered manually by users.
 
-1. **Clone the repository**
+**Validation implemented:**
+- Number of guests must be a positive number
+- Reservation end time must be later than the start time
+- Number of guests cannot exceed the selected table's capacity
+- Payment amount cannot be negative
 
-   ```bash
-   git clone https://github.com/Aleighx28/reservation_system.git
-   cd reservation_system
-   ```
+## Views (`views.py`)
 
-2. **Create and activate a virtual environment**
+Implemented as function-based views. Each model has the standard CRUD set (list, detail, create, update, delete), with the following additional logic:
 
-   ```bash
-   # Windows
-   python -m venv venv
-   venv\Scripts\activate
+- **Reservation list** — supports filtering by `?customer=<id>` and `?reservation_date=<date>` query parameters
+- **Reservation cancel** — instead of deleting the record, sets its status to `CANCELLED` (preserves history)
+- **Audit logging** — an `AuditLog` entry is automatically created whenever a reservation is created, updated, or cancelled
+- **Audit log list** — supports filtering by `?reservation=<id>`
+- **Payment list** — supports filtering by `?reservation=<id>`
+- Invalid reservations (bad guest counts, time conflicts, capacity mismatches) are rejected at the form-validation stage before any database write occurs
 
-   # macOS / Linux
-   python3 -m venv venv
-   source venv/bin/activate
-   ```
+## URLs (`urls.py`)
 
-3. **Install dependencies**
+- Namespaced under `app_name = 'reservation_app'`
+- All views have named routes (e.g. `reservation_app:customer_list`)
+- Uses `<int:pk>` path converters for record-specific routes
+- Follows the recommended URL structure, e.g.:
+  - `/customers/`, `/customers/create/`, `/customers/<id>/`, `/customers/<id>/update/`, `/customers/<id>/delete/`
+  - `/reservations/<id>/cancel/` (status change, not deletion)
 
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-4. **Run migrations**
-
-   ```bash
-   python manage.py migrate
-   ```
-
-5. **Create a superuser (optional, for admin access)**
-
-   ```bash
-   python manage.py createsuperuser
-   ```
-
-6. **Start the development server**
-
-   ```bash
-   python manage.py runserver
-   ```
-
-   The app will be available at `http://127.0.0.1:8000/`.
-
-## API Endpoints
-
-All endpoints return JSON responses.
-
-### Customers
-
-| Method | Endpoint                        | Description          |
-|--------|---------------------------------|----------------------|
-| GET    | `/customers/`                   | List all customers   |
-| GET    | `/customers/<id>/`              | Customer detail      |
-| GET/POST | `/customers/create/`          | Create customer      |
-| GET/POST | `/customers/<id>/update/`     | Update customer      |
-| GET/POST | `/customers/<id>/delete/`     | Delete customer      |
-
-### Table Categories
-
-| Method | Endpoint                              | Description            |
-|--------|---------------------------------------|------------------------|
-| GET    | `/table-categories/`                  | List categories        |
-| GET    | `/table-categories/<id>/`             | Category detail        |
-| GET/POST | `/table-categories/create/`         | Create category        |
-| GET/POST | `/table-categories/<id>/update/`    | Update category        |
-| GET/POST | `/table-categories/<id>/delete/`    | Delete category        |
-
-### Tables
-
-| Method | Endpoint                        | Description        |
-|--------|---------------------------------|--------------------|
-| GET    | `/tables/`                      | List all tables    |
-| GET    | `/tables/<id>/`                 | Table detail       |
-| GET/POST | `/tables/create/`             | Create table       |
-| GET/POST | `/tables/<id>/update/`        | Update table       |
-| GET/POST | `/tables/<id>/delete/`        | Delete table       |
-
-### Reservation Statuses
-
-| Method | Endpoint                                    | Description      |
-|--------|---------------------------------------------|------------------|
-| GET    | `/reservation-statuses/`                    | List statuses    |
-| GET/POST | `/reservation-statuses/create/`           | Create status    |
-| GET/POST | `/reservation-statuses/<id>/update/`      | Update status    |
-| GET/POST | `/reservation-statuses/<id>/delete/`      | Delete status    |
-
-### Reservations
-
-| Method | Endpoint                          | Description                              |
-|--------|-----------------------------------|------------------------------------------|
-| GET    | `/reservations/`                  | List reservations (filter by `?customer=` or `?reservation_date=`) |
-| GET    | `/reservations/<id>/`             | Reservation detail                       |
-| GET/POST | `/reservations/create/`         | Create reservation                       |
-| GET/POST | `/reservations/<id>/update/`    | Update reservation                       |
-| GET/POST | `/reservations/<id>/cancel/`    | Cancel reservation                       |
-
-### Payments
-
-| Method | Endpoint                        | Description                              |
-|--------|---------------------------------|------------------------------------------|
-| GET    | `/payments/`                    | List payments (filter by `?reservation=`) |
-| GET    | `/payments/<id>/`               | Payment detail                           |
-| GET/POST | `/payments/create/`           | Create payment                           |
-| GET/POST | `/payments/<id>/update/`      | Update payment                           |
-
-### Audit Logs
-
-| Method | Endpoint                        | Description                              |
-|--------|---------------------------------|------------------------------------------|
-| GET    | `/audit-logs/`                  | List audit logs (filter by `?reservation=`) |
-| GET    | `/audit-logs/<id>/`             | Audit log detail                         |
-
-### Admin Panel
-
-| URL           | Description              |
-|---------------|--------------------------|
-| `/admin/`     | Django admin interface   |
-
-## Validation Rules
-
-- Guest count must be greater than 0
-- End time must be later than start time
-- Number of guests cannot exceed table capacity
-
-## Example Usage
-
-**List all customers:**
+## Setup Instructions
 
 ```bash
-curl http://127.0.0.1:8000/customers/
+# 1. Create and activate a virtual environment
+python -m venv venv
+venv\Scripts\activate        # Windows
+source venv/bin/activate     # Mac/Linux
+
+# 2. Install Django
+pip install django
+
+# 3. Apply migrations
+python manage.py makemigrations
+python manage.py migrate
+
+# 4. Create an admin user (optional, for testing via Django Admin)
+python manage.py createsuperuser
+
+# 5. Run the development server
+python manage.py runserver
 ```
 
-**Create a reservation (POST):**
+## Verifying the System Works
 
+Since templates are out of scope for this assignment, visiting a URL like `/customers/` in a browser will return a JSON response — this confirms the URL → View → Model chain is functioning as expected.
+
+To verify actual data handling:
+
+1. Register models in `admin.py` and log in at `/admin/` to visually create and inspect records, **or**
+2. Use the Django shell:
+   ```bash
+   python manage.py shell
+   ```
+   ```python
+   from reservation_app.models import Customer
+   Customer.objects.all()
+   ```
+
+## Migration Evidence
+
+Migrations were generated and applied successfully:
+
+```
+Applying reservation_app.0001_initial... OK
+```
+
+Confirmed via:
 ```bash
-curl -X POST http://127.0.0.1:8000/reservations/create/ \
-  -d "customer=1&table=1&status=1&reservation_date=2026-08-20&start_time=18:00&end_time=20:00&guests=4"
+python manage.py showmigrations
 ```
 
-## Development Notes
+## Minimum Completion Standard
 
-- The default database is SQLite (`db.sqlite3`), created automatically after running migrations.
-- Email is configured to use the console backend during development (emails print to the terminal).
-- Change `SECRET_KEY` and set `DEBUG = False` before deploying to production.
-
-## Author
-
-[Aleighx28](https://github.com/Aleighx28)
-
-## License
-
-This project is open source and available for educational use.
+✅ ERD → Models → Forms → Views → URLs are fully connected
+✅ Django loads with no model, migration, form, view, or URL configuration errors
+❌ Templates, CSS, JavaScript, Bootstrap/Tailwind, and deployment are intentionally **not** included, per assignment scope
